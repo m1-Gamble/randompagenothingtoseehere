@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OVTLYR — 10/20/50 EMA Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Syne:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #1a1a1a;
+    --border: #222222;
+    --border2: #2e2e2e;
+    --text: #e8e6e0;
+    --muted: #666660;
+    --dim: #3a3a38;
+    --bull: #2dca8c;
+    --bull-bg: #0d2b1e;
+    --bull-dim: #1a4a32;
+    --bear: #e05050;
+    --bear-bg: #2b0d0d;
+    --bear-dim: #4a1a1a;
+    --neutral: #a09a8a;
+    --neutral-bg: #1e1c18;
+    --accent: #c8b87a;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; min-height: 100vh; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(200,184,122,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(200,184,122,0.03) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; z-index: 0; }
+  .app { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  .header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 2.5rem; flex-wrap: wrap; gap: 1rem; }
+  .logo-main { font-family: var(--font-display); font-size: 26px; font-weight: 700; color: var(--text); }
+  .logo-main span { color: var(--accent); }
+  .logo-sub { font-size: 11px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; margin-top: 3px; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--bull); animation: pulse 2s infinite; display: inline-block; margin-right: 6px; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:0.3} }
+  .market-status { font-size: 11px; color: var(--muted); display: flex; align-items: center; }
+
+  /* Info banner */
+  .info-banner { background: #1a1800; border: 1px solid #3a3200; border-radius: 6px; padding: 10px 14px; margin-bottom: 1.25rem; font-size: 11px; color: #a09050; line-height: 1.7; }
+  .info-banner strong { color: var(--accent); }
+  .info-banner code { background: #2a2200; padding: 1px 5px; border-radius: 3px; font-size: 11px; }
+
+  /* Controls */
+  .controls { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1.25rem; margin-bottom: 1.25rem; }
+  .controls-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 1rem; }
+  .input-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type="text"], select { background: var(--bg); border: 1px solid var(--border2); border-radius: 4px; color: var(--text); font-family: var(--font-mono); font-size: 13px; padding: 8px 12px; outline: none; transition: border-color 0.15s; }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  input[type="text"] { width: 130px; text-transform: uppercase; }
+  select { cursor: pointer; }
+  select option { background: #111; }
+  .btn { background: var(--accent); color: #0a0a0a; border: none; border-radius: 6px; font-family: var(--font-mono); font-size: 15px; font-weight: 600; padding: 11px 26px; cursor: pointer; transition: opacity 0.15s, transform 0.1s; white-space: nowrap; }
+  .btn:hover { opacity: 0.85; }
+  .btn:active { transform: scale(0.97); }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border2); border-radius: 6px; font-family: var(--font-mono); font-size: 14px; padding: 9px 18px; cursor: pointer; transition: all 0.15s; }
+  .btn-ghost:hover { border-color: var(--dim); color: var(--text); }
+  .error-msg { font-size: 11px; color: var(--bear); margin-top: 8px; min-height: 16px; }
+
+  /* Refresh bar */
+  .refresh-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 8px; }
+  .refresh-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .last-updated { font-size: 11px; color: var(--muted); }
+  .auto-label { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+
+  /* Stock grid */
+  .stock-grid { display: flex; flex-direction: column; gap: 1px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .empty-state { padding: 3rem 2rem; text-align: center; color: var(--muted); background: var(--surface); font-size: 12px; }
+  .stock-card { background: var(--surface); padding: 1rem 1.25rem; border-left: 3px solid transparent; transition: background 0.2s; animation: slideIn 0.2s ease; }
+  .stock-card + .stock-card { border-top: 1px solid var(--border); }
+  @keyframes slideIn { from{opacity:0;transform:translateY(-4px)} to{opacity:1;transform:none} }
+  .stock-card:hover { background: var(--surface2); }
+  .stock-card.bullish { border-left-color: var(--bull); }
+  .stock-card.bearish { border-left-color: var(--bear); }
+  .stock-card.neutral { border-left-color: var(--dim); }
+
+  .card-main { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .card-left { display: flex; align-items: baseline; gap: 10px; }
+  .ticker { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--text); }
+  .interval-tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .card-right { display: flex; align-items: center; gap: 12px; }
+  .price { font-size: 15px; color: var(--text); }
+  .badge { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 2px; }
+  .badge.bullish { background: var(--bull-bg); color: var(--bull); border: 1px solid var(--bull-dim); }
+  .badge.bearish { background: var(--bear-bg); color: var(--bear); border: 1px solid var(--bear-dim); }
+  .badge.neutral { background: var(--neutral-bg); color: var(--neutral); border: 1px solid var(--dim); }
+  .badge.loading { background: var(--surface2); color: var(--muted); border: 1px solid var(--border); }
+
+  .card-detail { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; flex-wrap: wrap; gap: 10px; }
+  .ema-values { display: flex; gap: 16px; flex-wrap: wrap; }
+  .ema-item { display: flex; flex-direction: column; gap: 1px; }
+  .ema-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .ema-val { font-size: 12px; color: var(--text); }
+  .rules { display: flex; gap: 12px; flex-wrap: wrap; }
+  .rule { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+  .rule-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .rule-dot.pass { background: var(--bull); }
+  .rule-dot.fail { background: var(--bear); }
+  .card-actions { display: flex; gap: 6px; margin-top: 10px; }
+  .loading-shimmer { height: 12px; border-radius: 2px; background: linear-gradient(90deg, var(--border) 25%, var(--border2) 50%, var(--border) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
+  @keyframes shimmer { 0%{background-position:200% 0}100%{background-position:-200% 0} }
+  .error-card { font-size: 12px; color: var(--bear); margin-top: 8px; }
+  .error-detail { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Alert log */
+  .alert-section { margin-top: 2rem; }
+  .section-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .section-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .alert-log { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+  .alert-log::-webkit-scrollbar { width: 4px; }
+  .alert-log::-webkit-scrollbar-thumb { background: var(--dim); border-radius: 2px; }
+  .alert-entry { display: flex; justify-content: space-between; align-items: center; padding: 7px 12px; border-radius: 3px; font-size: 11px; gap: 12px; }
+  .alert-entry.bullish { background: var(--bull-bg); color: var(--bull); }
+  .alert-entry.bearish { background: var(--bear-bg); color: var(--bear); }
+  .alert-entry.neutral { background: var(--neutral-bg); color: var(--neutral); }
+  .alert-time { opacity: 0.6; flex-shrink: 0; }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 2rem; right: 2rem; padding: 12px 20px; border-radius: 6px; font-size: 12px; font-family: var(--font-mono); z-index: 999; transform: translateY(80px); opacity: 0; transition: all 0.25s ease; max-width: 320px; border: 1px solid; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.bullish { background: var(--bull-bg); color: var(--bull); border-color: var(--bull-dim); }
+  .toast.bearish { background: var(--bear-bg); color: var(--bear); border-color: var(--bear-dim); }
+  .toast.info { background: var(--surface2); color: var(--text); border-color: var(--border2); }
+
+  .notif-banner { background: var(--surface2); border: 1px solid var(--border2); border-radius: 6px; padding: 10px 14px; margin-bottom: 1rem; font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .saved-indicator { font-size: 10px; color: var(--bull); opacity: 0; transition: opacity 0.4s; letter-spacing: 0.06em; }
+  .saved-indicator.show { opacity: 1; }
+
+  /* Inline chart panel */
+  .chart-panel { display: none; border-top: 1px solid var(--border2); background: #0d0d0d; overflow: hidden; }
+  .chart-panel.open { display: block; animation: slideIn 0.2s ease; }
+  .chart-panel-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 1.25rem; background: var(--surface2); border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
+  .chart-panel-label { font-size: 11px; color: var(--muted); letter-spacing: 0.06em; }
+  .chart-panel-actions { display: flex; gap: 8px; align-items: center; }
+  .chart-panel-img-wrap { position: relative; padding: 12px; background: #0d0d0d; }
+  .chart-panel-img-wrap img { width: 100%; display: block; border-radius: 4px; cursor: pointer; transition: opacity 0.2s;
+    filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(1.1) saturate(1.3); }
+  .chart-panel-img-wrap img:hover { opacity: 0.9; }
+  .chart-panel-loading { padding: 3rem; text-align: center; color: var(--muted); font-size: 12px; }
+  .chart-period-tabs { display: flex; gap: 4px; }
+  .chart-tab { font-size: 11px; padding: 4px 10px; border-radius: 3px; border: 1px solid var(--border2); background: transparent; color: var(--muted); font-family: var(--font-mono); cursor: pointer; transition: all 0.15s; }
+  .chart-tab:hover { border-color: var(--dim); color: var(--text); }
+  .chart-tab.active { background: var(--accent); color: #0a0a0a; border-color: var(--accent); font-weight: 600; }
+  .btn-chart-active { background: var(--accent) !important; color: #0a0a0a !important; border-color: var(--accent) !important; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <div>
+      <div class="logo-main">OVT<span>LYR</span></div>
+      <div class="logo-sub">10 · 20 · 50 EMA Trend Tracker</div>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+      <div class="market-status"><span class="status-dot"></span><span id="statusText">Monitoring</span></div>
+      <span class="saved-indicator" id="savedIndicator">✓ Watchlist saved</span>
+    </div>
+  </div>
+
+  <div class="info-banner">
+    <strong>How data is fetched:</strong> This tool uses Yahoo Finance's public API via multiple CORS proxies.
+    If one fails it tries the next automatically. If all fail, open your browser console (<code>F12</code>) and check the error — usually a network or ad-blocker issue.
+    <br>Try <strong>Daily</strong> timeframe first — it has the most historical bars and rarely fails. 15-min needs 5 days of data which Yahoo throttles more aggressively.
+  </div>
+
+  <div id="notifBanner" class="notif-banner" style="display:none;">
+    <span>Enable browser notifications for signal-change alerts.</span>
+    <button class="btn-ghost" onclick="requestNotifPerm()">Enable</button>
+  </div>
+
+  <div class="controls">
+    <div class="controls-title">Add ticker</div>
+    <div class="input-row">
+      <input type="text" id="tickerInput" placeholder="e.g. AAPL" maxlength="10" />
+      <select id="intervalInput">
+        <option value="1d">Daily</option>
+        <option value="1h">1-hour</option>
+        <option value="15m">15-min</option>
+      </select>
+      <button class="btn" onclick="addStock()">+ Add</button>
+    </div>
+    <div id="addError" class="error-msg"></div>
+  </div>
+
+  <div class="refresh-bar">
+    <div class="refresh-left">
+      <span class="last-updated" id="lastUpdated">Not refreshed yet</span>
+      <label class="auto-label">Auto-refresh:
+        <select id="autoInterval" onchange="restartTimer()">
+          <option value="0">Off</option>
+          <option value="60">1 min</option>
+          <option value="300" selected>5 min</option>
+          <option value="600">10 min</option>
+          <option value="1800">30 min</option>
+        </select>
+      </label>
+    </div>
+    <button class="btn-ghost" onclick="refreshAll()">↻ Refresh all</button>
+  </div>
+
+  <div class="stock-grid" id="stockGrid">
+    <div class="empty-state">
+      <div style="font-size:22px;opacity:0.3;margin-bottom:6px;">◈</div>
+      <div>No stocks added yet</div>
+      <div style="margin-top:4px;font-size:11px;">Enter a ticker above and press Add</div>
+    </div>
+  </div>
+
+  <div class="alert-section" id="alertSection" style="display:none;">
+    <div class="section-title">Signal log</div>
+    <div class="alert-log" id="alertLog"></div>
+  </div>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Multiple proxies — tried in order until one works ─────────────────────────
+const PROXIES = [
+  url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
+  url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  url => `https://cors-anywhere.herokuapp.com/${url}`,
+  url => url  // direct last — works if browser has no CORS restriction (e.g. from a server)
+];
+
+const YAHOO_BASE = "https://query1.finance.yahoo.com/v8/finance/chart/";
+const YAHOO_BASE2 = "https://query2.finance.yahoo.com/v8/finance/chart/";
+
+const stocks = [];
+let prevSignals = {};
+let refreshTimer = null;
+
+// ── EMA ───────────────────────────────────────────────────────────────────────
+function calcEMA(prices, period) {
+  if (!prices || prices.length < period) return null;
+  const k = 2 / (period + 1);
+  let ema = prices.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < prices.length; i++) ema = prices[i] * k + ema * (1 - k);
+  return ema;
+}
+
+// ── Fetch with proxy fallback ─────────────────────────────────────────────────
+async function tryFetch(yahooURL) {
+  for (const makeProxy of PROXIES) {
+    const proxyURL = makeProxy(yahooURL);
+    try {
+      const resp = await fetch(proxyURL, {
+        cache: "no-store",
+        headers: { "Accept": "application/json" }
+      });
+      if (!resp.ok) continue;
+      const json = await resp.json();
+      const result = json?.chart?.result?.[0];
+      if (result) return result;
+    } catch (e) {
+      continue; // try next proxy
+    }
+  }
+  return null;
+}
+
+async function fetchStockData(ticker, interval) {
+  const rangeMap = { "1d": "6mo", "1h": "1mo", "15m": "5d" };
+  const range = rangeMap[interval] || "6mo";
+
+  // Try query1 then query2
+  const urls = [
+    `${YAHOO_BASE}${encodeURIComponent(ticker.toUpperCase())}?interval=${interval}&range=${range}`,
+    `${YAHOO_BASE2}${encodeURIComponent(ticker.toUpperCase())}?interval=${interval}&range=${range}`
+  ];
+
+  let result = null;
+  for (const url of urls) {
+    result = await tryFetch(url);
+    if (result) break;
+  }
+
+  if (!result) {
+    return { error: "All data sources failed. Check your internet connection or try disabling your ad-blocker.", ticker };
+  }
+
+  const rawCloses = result.indicators?.quote?.[0]?.close || [];
+  const closes = rawCloses.filter(v => v != null && !isNaN(v));
+  const meta = result.meta || {};
+  const currentPrice = meta.regularMarketPrice || closes[closes.length - 1];
+
+  if (closes.length < 50) {
+    return { error: `Only ${closes.length} bars available — need 50+. Switch to Daily timeframe.`, ticker };
+  }
+
+  return {
+    ticker: ticker.toUpperCase(),
+    price: currentPrice,
+    ema10: calcEMA(closes, 10),
+    ema20: calcEMA(closes, 20),
+    ema50: calcEMA(closes, 50),
+    interval
+  };
+}
+
+// ── Signal ────────────────────────────────────────────────────────────────────
+function getSignal(data) {
+  if (!data || data.error) return "error";
+  const { price, ema10, ema20, ema50 } = data;
+  if (ema10 == null || ema20 == null || ema50 == null) return "error";
+  if (ema10 > ema20 && price > ema50) return "bullish";
+  if (ema10 < ema20 && price < ema50) return "bearish";
+  return "neutral";
+}
+
+function signalDesc(s) {
+  if (s === "bullish") return "10 > 20 · Price > 50 · Trend intact";
+  if (s === "bearish") return "10 < 20 · Price < 50 · Avoid / exit";
+  return "Mixed alignment · Wait for clarity";
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+const fmt = v => v != null ? "$" + v.toFixed(2) : "—";
+let openChartIdx = null; // track which card has chart open
+let openChartPeriod = {}; // track period per card
+
+function renderCards() {
+  const grid = document.getElementById("stockGrid");
+  if (stocks.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><div style="font-size:22px;opacity:0.3;margin-bottom:6px;">◈</div><div>No stocks added yet</div><div style="margin-top:4px;font-size:11px;">Enter a ticker above and press Add</div></div>`;
+    return;
+  }
+  grid.innerHTML = "";
+  stocks.forEach((s, idx) => {
+    const wrapper = document.createElement("div");
+    wrapper.style.cssText = "border-top: 1px solid var(--border);";
+    if (idx === 0) wrapper.style.borderTop = "none";
+
+    const card = document.createElement("div");
+    const chartId = `chart-panel-${idx}`;
+    const chartBtnId = `chart-btn-${idx}`;
+    const isChartOpen = openChartIdx === idx;
+
+    // ── Loading state ────────────────────────────────────────────────────────
+    if (s.loading) {
+      card.className = "stock-card neutral";
+      card.innerHTML = `
+        <div class="card-main">
+          <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
+          <span class="badge loading">Fetching…</span>
+        </div>
+        <div style="margin-top:10px;display:flex;gap:8px;">
+          <div class="loading-shimmer" style="width:70px;"></div>
+          <div class="loading-shimmer" style="width:70px;"></div>
+          <div class="loading-shimmer" style="width:70px;"></div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-ghost ${isChartOpen ? 'btn-chart-active' : ''}" id="${chartBtnId}" onclick="toggleChart(${idx})">▤ Chart</button>
+        </div>`;
+      wrapper.appendChild(card);
+      wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || 'd'));
+      grid.appendChild(wrapper);
+      return;
+    }
+
+    const d = s.data;
+    const signal = getSignal(d);
+
+    // ── Error state ──────────────────────────────────────────────────────────
+    if (d && d.error) {
+      card.className = "stock-card bearish";
+      card.innerHTML = `
+        <div class="card-main">
+          <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
+          <span class="badge bearish">Error</span>
+        </div>
+        <div class="error-card">${d.error}</div>
+        <div class="card-actions">
+          <button class="btn-ghost" onclick="refreshOne(${idx})">↻ Retry</button>
+          <button class="btn-ghost ${isChartOpen ? 'btn-chart-active' : ''}" id="${chartBtnId}" onclick="toggleChart(${idx})">▤ Chart</button>
+          <button class="btn-ghost" onclick="window.open(makeYahooChartURL('${s.ticker}'), '_blank')">↗ Open</button>
+          <button class="btn-ghost" onclick="removeStock(${idx})">✕ Remove</button>
+        </div>`;
+      wrapper.appendChild(card);
+      wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || 'd'));
+      grid.appendChild(wrapper);
+      return;
+    }
+
+    // ── Normal state ─────────────────────────────────────────────────────────
+    card.className = `stock-card ${signal}`;
+    const r10_20 = d.ema10 > d.ema20;
+    const rPrice50 = d.price > d.ema50;
+    const rStack = d.ema10 > d.ema20 && d.ema20 > d.ema50;
+    const dc = v => `rule-dot ${v ? "pass" : "fail"}`;
+
+    card.innerHTML = `
+      <div class="card-main">
+        <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
+        <div class="card-right">
+          <span class="price">${fmt(d.price)}</span>
+          <span class="badge ${signal}">${signal === "bullish" ? "Bullish" : signal === "bearish" ? "Bearish" : "Mixed"}</span>
+        </div>
+      </div>
+      <div class="card-detail">
+        <div class="ema-values">
+          <div class="ema-item"><span class="ema-label">EMA 10</span><span class="ema-val">${fmt(d.ema10)}</span></div>
+          <div class="ema-item"><span class="ema-label">EMA 20</span><span class="ema-val">${fmt(d.ema20)}</span></div>
+          <div class="ema-item"><span class="ema-label">EMA 50</span><span class="ema-val">${fmt(d.ema50)}</span></div>
+        </div>
+        <div class="rules">
+          <span class="rule"><span class="${dc(r10_20)}"></span>10 ${r10_20?">":"<"} 20</span>
+          <span class="rule"><span class="${dc(rPrice50)}"></span>Price ${rPrice50?">":"<"} 50</span>
+          <span class="rule"><span class="${dc(rStack)}"></span>Stack</span>
+        </div>
+      </div>
+      <div class="card-actions">
+        <button class="btn-ghost" onclick="refreshOne(${idx})">↻ Refresh</button>
+        <button class="btn-ghost ${isChartOpen ? 'btn-chart-active' : ''}" id="${chartBtnId}" onclick="toggleChart(${idx})">▤ Chart</button>
+        <button class="btn-ghost" onclick="window.open(makeYahooChartURL('${s.ticker}'), '_blank')">↗ Open</button>
+        <button class="btn-ghost" onclick="removeStock(${idx})">✕ Remove</button>
+      </div>`;
+    wrapper.appendChild(card);
+    wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || 'd'));
+    grid.appendChild(wrapper);
+  });
+}
+
+// Finviz period map: d=daily, w=weekly, m=monthly
+// For 6m and 1y we use daily candles but add a range= parameter
+const FINVIZ_PERIODS = [
+  { key: 'd',  label: 'Daily'   },
+  { key: 'w',  label: 'Weekly'  },
+  { key: 'm',  label: 'Monthly' },
+  { key: '6m', label: '6 Month' },
+  { key: '1y', label: '1 Year'  },
+];
+
+function finvizChartURL(ticker, period) {
+  const t = ticker.toUpperCase();
+  // Finviz free chart supports: p=d (daily ~3mo), p=w (weekly ~2yr), p=m (monthly ~10yr)
+  // We map our 5 periods to the closest Finviz equivalent:
+  //   Daily   → p=d (default daily view, ~3 months)
+  //   Weekly  → p=w
+  //   Monthly → p=m
+  //   6 Month → p=d&tf=6m  (Finviz timeframe param)
+  //   1 Year  → p=d&tf=1y
+  if (period === 'd')  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&s=l`;
+  if (period === 'w')  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=w&s=l`;
+  if (period === 'm')  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=m&s=l`;
+  if (period === '6m') return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&tf=6m&s=l`;
+  if (period === '1y') return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&tf=1y&s=l`;
+  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&s=l`;
+}
+
+function makeChartPanel(panelId, ticker, isOpen, period) {
+  period = period || 'd';
+  const panel = document.createElement("div");
+  panel.className = `chart-panel${isOpen ? " open" : ""}`;
+  panel.id = panelId;
+  const yahooURL = makeYahooChartURL(ticker);
+  const imgURL = finvizChartURL(ticker, period);
+
+  const tabs = FINVIZ_PERIODS.map(p => `
+    <button class="chart-tab${period===p.key?' active':''}" onclick="switchPeriod(${panelId.split('-').pop()}, '${p.key}')">${p.label}</button>
+  `).join('');
+
+  panel.innerHTML = `
+    <div class="chart-panel-bar">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span class="chart-panel-label">Finviz · ${ticker.toUpperCase()}</span>
+        <div class="chart-period-tabs">${tabs}</div>
+      </div>
+      <div class="chart-panel-actions">
+        <a href="${yahooURL}" target="_blank" class="btn-ghost" style="font-size:13px;text-decoration:none;padding:6px 14px;">↗ Yahoo chart</a>
+        <button class="btn-ghost" style="font-size:13px;" onclick="closeChart()">✕ Close</button>
+      </div>
+    </div>
+    <div class="chart-panel-img-wrap">
+      <img
+        src="${isOpen ? imgURL : ''}"
+        data-src="${imgURL}"
+        data-ticker="${ticker.toUpperCase()}"
+        data-period="${period}"
+        alt="${ticker} chart"
+        title="Click to open Yahoo Finance chart"
+        onclick="window.open('${yahooURL}', '_blank')"
+        onerror="this.parentElement.innerHTML='<div class=\\'chart-panel-loading\\'>Chart image unavailable — <a href=\\'${yahooURL}\\' target=\\'_blank\\' style=\\'color:var(--accent)\\'>open in Yahoo Finance ↗</a></div>'"
+      />
+    </div>`;
+  return panel;
+}
+
+function switchPeriod(idx, period) {
+  openChartPeriod[idx] = period;
+  // Update just the image and tabs without full re-render
+  const panel = document.getElementById(`chart-panel-${idx}`);
+  if (!panel) return;
+  const ticker = stocks[idx]?.ticker;
+  if (!ticker) return;
+  const img = panel.querySelector('img');
+  const newURL = finvizChartURL(ticker, period);
+  if (img) {
+    img.src = newURL;
+    img.dataset.src = newURL;
+    img.dataset.period = period;
+  }
+  panel.querySelectorAll('.chart-tab').forEach((tab, i) => {
+    tab.classList.toggle('active', FINVIZ_PERIODS[i]?.key === period);
+  });
+}
+
+function toggleChart(idx) {
+  if (openChartIdx === idx) {
+    openChartIdx = null;
+  } else {
+    openChartIdx = idx;
+  }
+  renderCards();
+  if (openChartIdx === idx) {
+    const panel = document.getElementById(`chart-panel-${idx}`);
+    if (panel) {
+      const img = panel.querySelector('img');
+      if (img && !img.src) img.src = img.dataset.src;
+      setTimeout(() => panel.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+    }
+  }
+}
+
+function closeChart() {
+  openChartIdx = null;
+  renderCards();
+}
+
+// ── Yahoo Finance advanced chart URL (1-year, daily, mountain, volume) ────────
+function makeYahooChartURL(ticker) {
+  const now = Math.floor(Date.now() / 1000);
+  const oneYearAgo = now - 365 * 24 * 3600;
+  const t = ticker.toUpperCase();
+  const config = {
+    layout: {
+      interval: "day", periodicity: 1, timeUnit: null,
+      candleWidth: 10.804780876494023, flipped: false,
+      volumeUnderlay: true, adj: true, crosshair: true,
+      chartType: "mountain", extended: false, marketSessions: {},
+      aggregationType: "ohlc", chartScale: "linear",
+      studies: {
+        "\u200cvol undr\u200c": {
+          type: "vol undr",
+          inputs: { Series: "series", id: "\u200cvol undr\u200c", display: "\u200cvol undr\u200c" },
+          outputs: { "Up Volume": "#0dbd6eee", "Down Volume": "#ff5547ee" },
+          panel: "chart",
+          parameters: { chartName: "chart", editMode: true },
+          disabled: false
+        }
+      },
+      panels: {
+        chart: {
+          percent: 1, display: t, chartName: "chart", index: 0,
+          yAxis: { name: "chart", position: null },
+          yaxisLHS: [], yaxisRHS: ["chart", "\u200cvol undr\u200c"]
+        }
+      },
+      setSpan: { multiplier: 1, base: "year", periodicity: { period: 1, timeUnit: "day" }, showEventsQuote: true },
+      outliers: false, animation: true,
+      headsUp: { static: true, dynamic: false, floating: false },
+      lineWidth: 2, fullScreen: true, stripedBackground: true,
+      color: "#0081f2", crosshairSticky: false, dontSaveRangeToLayout: true,
+      symbols: [{
+        symbol: t,
+        symbolObject: { symbol: t, quoteType: "EQUITY", exchangeTimeZone: "America/New_York", period1: oneYearAgo, period2: now },
+        periodicity: 1, interval: "day", timeUnit: null,
+        setSpan: { multiplier: 1, base: "year", periodicity: { period: 1, timeUnit: "day" }, showEventsQuote: true }
+      }],
+      renderers: []
+    },
+    events: { divs: true, splits: true, tradingHorizon: "none", sigDevEvents: [] },
+    drawings: null,
+    preferences: {
+      currentPriceLine: true, displayCrosshairsWithDrawingTool: false,
+      dragging: { series: true, study: false, yaxis: true },
+      drawings: null, highlightsRadius: 10, highlightsTapRadius: 30,
+      magnet: false, horizontalCrosshairField: null, labels: true,
+      language: null, timeZone: "America/New_York", whitespace: 0,
+      zoomInSpeed: null, zoomOutSpeed: null, zoomAtCurrentMousePosition: false
+    }
+  };
+  const hash = btoa(unescape(encodeURIComponent(JSON.stringify(config))));
+  return `https://finance.yahoo.com/chart/${t}#${hash}`;
+}
+
+// ── Persistence ───────────────────────────────────────────────────────────────
+const STORAGE_KEY = "ovtlyr_watchlist";
+
+function saveWatchlist() {
+  const list = stocks.map(s => ({ ticker: s.ticker, interval: s.interval }));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    const el = document.getElementById("savedIndicator");
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), 2000);
+  } catch(e) {}
+}
+
+function loadWatchlist() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch(e) { return []; }
+}
+
+
+async function addStock() {
+  const input = document.getElementById("tickerInput");
+  const interval = document.getElementById("intervalInput").value;
+  const errEl = document.getElementById("addError");
+  const ticker = input.value.trim().toUpperCase();
+  errEl.textContent = "";
+
+  if (!ticker) { errEl.textContent = "Enter a ticker symbol."; return; }
+  if (stocks.find(s => s.ticker === ticker && s.interval === interval)) {
+    errEl.textContent = `${ticker} (${interval}) is already tracked.`; return; }
+
+  const idx = stocks.length;
+  stocks.push({ ticker, interval, loading: true, data: null });
+  renderCards();
+  input.value = "";
+
+  const data = await fetchStockData(ticker, interval);
+  stocks[idx].data = data;
+  stocks[idx].loading = false;
+
+  const signal = getSignal(data);
+  prevSignals[`${ticker}_${interval}`] = signal;
+  if (!data.error) {
+    addLogEntry(ticker, signal, Date.now());
+    showToast(`${ticker} added — ${signal.toUpperCase()}`, signal === "bullish" ? "bullish" : signal === "bearish" ? "bearish" : "info");
+  }
+  renderCards();
+  updateTimestamp();
+  saveWatchlist();
+}
+
+async function refreshOne(idx) {
+  if (!stocks[idx]) return;
+  const { ticker, interval } = stocks[idx];
+  stocks[idx].loading = true;
+  renderCards();
+
+  const data = await fetchStockData(ticker, interval);
+  stocks[idx].data = data;
+  stocks[idx].loading = false;
+
+  if (!data.error) {
+    const key = `${ticker}_${interval}`;
+    const newSig = getSignal(data);
+    const oldSig = prevSignals[key];
+    if (oldSig && oldSig !== newSig) {
+      addLogEntry(ticker, newSig, Date.now());
+      showToast(`${ticker} → ${newSig.toUpperCase()}`, newSig === "bullish" ? "bullish" : "bearish");
+      sendBrowserNotif(ticker, newSig);
+    }
+    prevSignals[key] = newSig;
+  }
+  renderCards();
+  updateTimestamp();
+}
+
+async function refreshAll() {
+  for (let i = 0; i < stocks.length; i++) await refreshOne(i);
+}
+
+function removeStock(idx) {
+  stocks.splice(idx, 1);
+  renderCards();
+  saveWatchlist();
+}
+
+// ── Timer ─────────────────────────────────────────────────────────────────────
+function restartTimer() {
+  if (refreshTimer) clearInterval(refreshTimer);
+  const secs = parseInt(document.getElementById("autoInterval").value);
+  if (secs > 0) refreshTimer = setInterval(refreshAll, secs * 1000);
+}
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+function addLogEntry(ticker, signal, ts) {
+  document.getElementById("alertSection").style.display = "block";
+  const log = document.getElementById("alertLog");
+  const entry = document.createElement("div");
+  entry.className = `alert-entry ${signal}`;
+  const time = new Date(ts).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+  entry.innerHTML = `<span><strong>${ticker}</strong> — ${signalDesc(signal)}</span><span class="alert-time">${time}</span>`;
+  log.insertBefore(entry, log.firstChild);
+  if (log.children.length > 30) log.removeChild(log.lastChild);
+}
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type = "info") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = "toast", 4000);
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────────
+function sendBrowserNotif(ticker, signal) {
+  if (Notification.permission === "granted")
+    new Notification(`OVTLYR: ${ticker}`, { body: signalDesc(signal) });
+}
+function requestNotifPerm() {
+  Notification.requestPermission().then(p => {
+    if (p === "granted") {
+      document.getElementById("notifBanner").style.display = "none";
+      showToast("Browser notifications enabled", "info");
+    }
+  });
+}
+
+function updateTimestamp() {
+  document.getElementById("lastUpdated").textContent =
+    "Updated " + new Date().toLocaleTimeString([], { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+if ("Notification" in window && Notification.permission === "default")
+  document.getElementById("notifBanner").style.display = "flex";
+document.getElementById("tickerInput").addEventListener("keydown", e => { if (e.key === "Enter") addStock(); });
+restartTimer();
+
+// Restore saved watchlist
+(async function restoreWatchlist() {
+  const saved = loadWatchlist();
+  if (saved.length === 0) return;
+  showToast(`Restoring ${saved.length} saved ticker${saved.length > 1 ? "s" : ""}…`, "info");
+  for (const { ticker, interval } of saved) {
+    if (stocks.find(s => s.ticker === ticker && s.interval === interval)) continue;
+    const idx = stocks.length;
+    stocks.push({ ticker, interval, loading: true, data: null });
+    renderCards();
+    const data = await fetchStockData(ticker, interval);
+    stocks[idx].data = data;
+    stocks[idx].loading = false;
+    const signal = getSignal(data);
+    prevSignals[`${ticker}_${interval}`] = signal;
+    renderCards();
+    updateTimestamp();
+  }
+  showToast("Watchlist restored", "info");
+})();
+</script>
+</body>
+</html>
