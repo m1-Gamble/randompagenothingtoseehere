@@ -78,6 +78,12 @@
   .stock-card.neutral { border-left-color: var(--dim); }
 
   .card-main { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .drag-handle { display: flex; align-items: center; gap: 3px; cursor: grab; padding: 4px 6px 4px 0; opacity: 0.25; transition: opacity 0.15s; flex-shrink: 0; }
+  .drag-handle:hover { opacity: 0.7; }
+  .drag-handle span { display: block; width: 3px; height: 3px; border-radius: 50%; background: var(--muted); box-shadow: 0 6px 0 var(--muted), 0 12px 0 var(--muted); }
+  .drag-handle span + span { margin-left: 2px; }
+  .wrapper-dragging { opacity: 0.4; }
+  .wrapper-drag-over { border-top: 2px solid var(--accent) !important; }
   .card-left { display: flex; align-items: baseline; gap: 10px; }
   .ticker { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--text); }
   .interval-tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
@@ -99,7 +105,18 @@
   .rule-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
   .rule-dot.pass { background: var(--bull); }
   .rule-dot.fail { background: var(--bear); }
-  .card-actions { display: flex; gap: 6px; margin-top: 10px; }
+  .card-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .indicators-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .ind-badge { display: flex; flex-direction: column; gap: 2px; padding: 5px 10px; border-radius: 4px; border: 1px solid var(--border2); min-width: 80px; }
+  .ind-badge.near-high { border-color: var(--bull-dim); background: var(--bull-bg); }
+  .ind-badge.near-low  { border-color: var(--bear-dim); background: var(--bear-bg); }
+  .ind-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .ind-badge.near-high .ind-label { color: var(--bull); opacity: 0.7; }
+  .ind-badge.near-low  .ind-label { color: var(--bear); opacity: 0.7; }
+  .ind-val { font-size: 12px; color: var(--text); }
+  .ind-badge.near-high .ind-val { color: var(--bull); }
+  .ind-badge.near-low  .ind-val { color: var(--bear); }
+  .ind-pct { font-size: 10px; color: var(--muted); }
   .loading-shimmer { height: 12px; border-radius: 2px; background: linear-gradient(90deg, var(--border) 25%, var(--border2) 50%, var(--border) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
   @keyframes shimmer { 0%{background-position:200% 0}100%{background-position:-200% 0} }
   .error-card { font-size: 12px; color: var(--bear); margin-top: 8px; }
@@ -135,11 +152,15 @@
   .chart-panel-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 1.25rem; background: var(--surface2); border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 8px; }
   .chart-panel-label { font-size: 11px; color: var(--muted); letter-spacing: 0.06em; }
   .chart-panel-actions { display: flex; gap: 8px; align-items: center; }
-  .chart-panel-img-wrap { position: relative; padding: 12px; background: #0d0d0d; }
-  .chart-panel-img-wrap img { width: 100%; display: block; border-radius: 4px; cursor: pointer; transition: opacity 0.2s;
-    filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(1.1) saturate(1.3); }
-  .chart-panel-img-wrap img:hover { opacity: 0.9; }
-  .chart-panel-loading { padding: 3rem; text-align: center; color: var(--muted); font-size: 12px; }
+  .chart-canvas-wrap { padding: 12px 12px 4px; background: #0d0d0d; }
+  .chart-canvas-wrap canvas { display: block; width: 100%; border-radius: 3px; }
+  .chart-ohlc-bar { display: flex; gap: 16px; padding: 6px 12px 0; flex-wrap: wrap; }
+  .chart-ohlc-item { display: flex; flex-direction: column; gap: 1px; }
+  .chart-ohlc-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .chart-ohlc-val { font-size: 12px; color: var(--text); }
+  .chart-ohlc-val.up { color: #2dca8c; }
+  .chart-ohlc-val.dn { color: #e05050; }
+  .chart-hover-date { font-size: 11px; color: var(--muted); padding: 4px 12px 8px; min-height: 20px; }
   .chart-period-tabs { display: flex; gap: 4px; }
   .chart-tab { font-size: 11px; padding: 4px 10px; border-radius: 3px; border: 1px solid var(--border2); background: transparent; color: var(--muted); font-family: var(--font-mono); cursor: pointer; transition: all 0.15s; }
   .chart-tab:hover { border-color: var(--dim); color: var(--text); }
@@ -264,10 +285,10 @@ async function tryFetch(yahooURL) {
 }
 
 async function fetchStockData(ticker, interval) {
-  const rangeMap = { "1d": "6mo", "1h": "1mo", "15m": "5d" };
-  const range = rangeMap[interval] || "6mo";
+  // Use 2yr range for daily so we can compute 52W high/low and ATH/ATL
+  const rangeMap = { "1d": "2y", "1h": "1mo", "15m": "5d" };
+  const range = rangeMap[interval] || "2y";
 
-  // Try query1 then query2
   const urls = [
     `${YAHOO_BASE}${encodeURIComponent(ticker.toUpperCase())}?interval=${interval}&range=${range}`,
     `${YAHOO_BASE2}${encodeURIComponent(ticker.toUpperCase())}?interval=${interval}&range=${range}`
@@ -284,7 +305,12 @@ async function fetchStockData(ticker, interval) {
   }
 
   const rawCloses = result.indicators?.quote?.[0]?.close || [];
+  const rawHighs  = result.indicators?.quote?.[0]?.high  || [];
+  const rawLows   = result.indicators?.quote?.[0]?.low   || [];
   const closes = rawCloses.filter(v => v != null && !isNaN(v));
+  const highs  = rawHighs.filter(v => v != null && !isNaN(v));
+  const lows   = rawLows.filter(v => v != null && !isNaN(v));
+
   const meta = result.meta || {};
   const currentPrice = meta.regularMarketPrice || closes[closes.length - 1];
 
@@ -292,12 +318,24 @@ async function fetchStockData(ticker, interval) {
     return { error: `Only ${closes.length} bars available — need 50+. Switch to Daily timeframe.`, ticker };
   }
 
+  // 52-week = last 252 trading days (daily) or all available if shorter timeframe
+  const w52slice = interval === "1d" ? 252 : closes.length;
+  const closes52 = closes.slice(-w52slice);
+  const highs52  = highs.slice(-w52slice);
+  const lows52   = lows.slice(-w52slice);
+
+  const w52High = highs52.length  ? Math.max(...highs52)  : null;
+  const w52Low  = lows52.length   ? Math.min(...lows52)   : null;
+  const ath     = highs.length    ? Math.max(...highs)    : null;
+  const atl     = lows.length     ? Math.min(...lows)     : null;
+
   return {
     ticker: ticker.toUpperCase(),
     price: currentPrice,
     ema10: calcEMA(closes, 10),
     ema20: calcEMA(closes, 20),
     ema50: calcEMA(closes, 50),
+    w52High, w52Low, ath, atl,
     interval
   };
 }
@@ -318,8 +356,117 @@ function signalDesc(s) {
   return "Mixed alignment · Wait for clarity";
 }
 
+function buildIndicatorsRow(d) {
+  if (!d || d.error) return '';
+  const p = d.price;
+  const f2 = v => v != null ? '$' + v.toFixed(2) : '—';
+  const pct = (v, ref) => ref ? ((v - ref) / ref * 100).toFixed(1) + '%' : '—';
+
+  const nearHigh52 = d.w52High && p >= d.w52High * 0.97;
+  const nearLow52  = d.w52Low  && p <= d.w52Low  * 1.03;
+  const nearATH    = d.ath     && p >= d.ath * 0.97;
+  const nearATL    = d.atl     && p <= d.atl * 1.03;
+
+  const badge = (label, val, ref, isHigh) => {
+    const nearH = isHigh && val && p >= val * 0.97;
+    const nearL = !isHigh && val && p <= val * 1.03;
+    const cls = nearH ? 'near-high' : nearL ? 'near-low' : '';
+    const diff = isHigh
+      ? (p < val ? `${pct(p, val)} below` : '▲ At high')
+      : (p > val ? `${pct(p, val)} above` : '▼ At low');
+    return `<div class="ind-badge ${cls}">
+      <span class="ind-label">${label}</span>
+      <span class="ind-val">${f2(val)}</span>
+      <span class="ind-pct">${diff}</span>
+    </div>`;
+  };
+
+  return `<div class="indicators-row">
+    ${badge('52W High', d.w52High, p, true)}
+    ${badge('52W Low',  d.w52Low,  p, false)}
+    ${badge('ATH',      d.ath,     p, true)}
+    ${badge('ATL',      d.atl,     p, false)}
+  </div>`;
+}
+
 // ── Render ────────────────────────────────────────────────────────────────────
-const fmt = v => v != null ? "$" + v.toFixed(2) : "—";
+function openInNewTab(url) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+
+// ── Drag and drop reorder ─────────────────────────────────────────────────────
+let dragSrcIdx = null;
+
+function attachDragEvents(wrapper, idx) {
+  wrapper.draggable = true;
+
+  wrapper.addEventListener('dragstart', e => {
+    dragSrcIdx = idx;
+    wrapper.classList.add('wrapper-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', idx);
+  });
+
+  wrapper.addEventListener('dragend', () => {
+    wrapper.classList.remove('wrapper-dragging');
+    document.querySelectorAll('.wrapper-drag-over')
+      .forEach(el => el.classList.remove('wrapper-drag-over'));
+  });
+
+  wrapper.addEventListener('dragover', e => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragSrcIdx !== idx) wrapper.classList.add('wrapper-drag-over');
+  });
+
+  wrapper.addEventListener('dragleave', () => {
+    wrapper.classList.remove('wrapper-drag-over');
+  });
+
+  wrapper.addEventListener('drop', e => {
+    e.preventDefault();
+    wrapper.classList.remove('wrapper-drag-over');
+    if (dragSrcIdx === null || dragSrcIdx === idx) return;
+
+    // Reorder stocks array
+    const moved = stocks.splice(dragSrcIdx, 1)[0];
+    stocks.splice(idx, 0, moved);
+
+    // Fix openChartIdx to follow the moved card
+    if (openChartIdx === dragSrcIdx) {
+      openChartIdx = idx;
+    } else if (dragSrcIdx < idx && openChartIdx > dragSrcIdx && openChartIdx <= idx) {
+      openChartIdx--;
+    } else if (dragSrcIdx > idx && openChartIdx >= idx && openChartIdx < dragSrcIdx) {
+      openChartIdx++;
+    }
+
+    // Fix openChartPeriod keys
+    const newPeriod = {};
+    Object.keys(openChartPeriod).forEach(k => {
+      const ki = parseInt(k);
+      if (ki === dragSrcIdx) newPeriod[idx] = openChartPeriod[k];
+      else if (dragSrcIdx < idx && ki > dragSrcIdx && ki <= idx) newPeriod[ki - 1] = openChartPeriod[k];
+      else if (dragSrcIdx > idx && ki >= idx && ki < dragSrcIdx) newPeriod[ki + 1] = openChartPeriod[k];
+      else newPeriod[ki] = openChartPeriod[k];
+    });
+    Object.keys(openChartPeriod).forEach(k => delete openChartPeriod[k]);
+    Object.assign(openChartPeriod, newPeriod);
+
+    dragSrcIdx = null;
+    renderCards();
+    saveWatchlist();
+  });
+}
+
+
 let openChartIdx = null; // track which card has chart open
 let openChartPeriod = {}; // track period per card
 
@@ -334,6 +481,8 @@ function renderCards() {
     const wrapper = document.createElement("div");
     wrapper.style.cssText = "border-top: 1px solid var(--border);";
     if (idx === 0) wrapper.style.borderTop = "none";
+    wrapper.dataset.idx = idx;
+    attachDragEvents(wrapper, idx);
 
     const card = document.createElement("div");
     const chartId = `chart-panel-${idx}`;
@@ -345,6 +494,7 @@ function renderCards() {
       card.className = "stock-card neutral";
       card.innerHTML = `
         <div class="card-main">
+          <div class="drag-handle" title="Drag to reorder"><span></span><span></span></div>
           <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
           <span class="badge loading">Fetching…</span>
         </div>
@@ -357,7 +507,7 @@ function renderCards() {
           <button class="btn-ghost ${isChartOpen ? 'btn-chart-active' : ''}" id="${chartBtnId}" onclick="toggleChart(${idx})">▤ Chart</button>
         </div>`;
       wrapper.appendChild(card);
-      wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || 'd'));
+      wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || '15d'));
       grid.appendChild(wrapper);
       return;
     }
@@ -370,6 +520,7 @@ function renderCards() {
       card.className = "stock-card bearish";
       card.innerHTML = `
         <div class="card-main">
+          <div class="drag-handle" title="Drag to reorder"><span></span><span></span></div>
           <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
           <span class="badge bearish">Error</span>
         </div>
@@ -377,11 +528,11 @@ function renderCards() {
         <div class="card-actions">
           <button class="btn-ghost" onclick="refreshOne(${idx})">↻ Retry</button>
           <button class="btn-ghost ${isChartOpen ? 'btn-chart-active' : ''}" id="${chartBtnId}" onclick="toggleChart(${idx})">▤ Chart</button>
-          <button class="btn-ghost" onclick="window.open(makeYahooChartURL('${s.ticker}'), '_blank')">↗ Open</button>
+          <button class="btn-ghost" onclick="openInNewTab(makeYahooChartURL('${s.ticker}'))">↗ Open</button>
           <button class="btn-ghost" onclick="removeStock(${idx})">✕ Remove</button>
         </div>`;
       wrapper.appendChild(card);
-      wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || 'd'));
+      wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || '15d'));
       grid.appendChild(wrapper);
       return;
     }
@@ -395,6 +546,7 @@ function renderCards() {
 
     card.innerHTML = `
       <div class="card-main">
+        <div class="drag-handle" title="Drag to reorder"><span></span><span></span></div>
         <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
         <div class="card-right">
           <span class="price">${fmt(d.price)}</span>
@@ -413,116 +565,278 @@ function renderCards() {
           <span class="rule"><span class="${dc(rStack)}"></span>Stack</span>
         </div>
       </div>
+      ${buildIndicatorsRow(d)}
       <div class="card-actions">
         <button class="btn-ghost" onclick="refreshOne(${idx})">↻ Refresh</button>
         <button class="btn-ghost ${isChartOpen ? 'btn-chart-active' : ''}" id="${chartBtnId}" onclick="toggleChart(${idx})">▤ Chart</button>
-        <button class="btn-ghost" onclick="window.open(makeYahooChartURL('${s.ticker}'), '_blank')">↗ Open</button>
+        <button class="btn-ghost" onclick="openInNewTab(makeYahooChartURL('${s.ticker}'))">↗ Open</button>
         <button class="btn-ghost" onclick="removeStock(${idx})">✕ Remove</button>
       </div>`;
     wrapper.appendChild(card);
-    wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || 'd'));
+    wrapper.appendChild(makeChartPanel(chartId, s.ticker, isChartOpen, openChartPeriod[idx] || '15d'));
     grid.appendChild(wrapper);
   });
 }
 
-// Finviz period map: d=daily, w=weekly, m=monthly
-// For 6m and 1y we use daily candles but add a range= parameter
-const FINVIZ_PERIODS = [
-  { key: 'd',  label: 'Daily'   },
-  { key: 'w',  label: 'Weekly'  },
-  { key: 'm',  label: 'Monthly' },
-  { key: '6m', label: '6 Month' },
-  { key: '1y', label: '1 Year'  },
+// ── Built-in candlestick chart ─────────────────────────────────────────────────
+const CHART_PERIODS = [
+  { key: '15d', label: '15 Day',  days: 15  },
+  { key: '1m',  label: '1 Month', days: 30  },
+  { key: '6m',  label: '6 Month', days: 126 },
 ];
 
-function finvizChartURL(ticker, period) {
+// Store OHLC data per ticker separately (fetched once, sliced per period)
+const ohlcCache = {}; // key = ticker
+
+async function fetchOHLC(ticker) {
+  if (ohlcCache[ticker]) return ohlcCache[ticker];
   const t = ticker.toUpperCase();
-  // Finviz free chart supports: p=d (daily ~3mo), p=w (weekly ~2yr), p=m (monthly ~10yr)
-  // We map our 5 periods to the closest Finviz equivalent:
-  //   Daily   → p=d (default daily view, ~3 months)
-  //   Weekly  → p=w
-  //   Monthly → p=m
-  //   6 Month → p=d&tf=6m  (Finviz timeframe param)
-  //   1 Year  → p=d&tf=1y
-  if (period === 'd')  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&s=l`;
-  if (period === 'w')  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=w&s=l`;
-  if (period === 'm')  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=m&s=l`;
-  if (period === '6m') return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&tf=6m&s=l`;
-  if (period === '1y') return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&tf=1y&s=l`;
-  return `https://finviz.com/chart.ashx?t=${t}&ty=c&ta=1&p=d&s=l`;
+  const urls = [
+    `${YAHOO_BASE}${encodeURIComponent(t)}?interval=1d&range=1y`,
+    `${YAHOO_BASE2}${encodeURIComponent(t)}?interval=1d&range=1y`
+  ];
+  for (const url of urls) {
+    const result = await tryFetch(url);
+    if (!result) continue;
+    const q = result.indicators?.quote?.[0] || {};
+    const ts = result.timestamp || [];
+    const opens  = q.open  || [];
+    const highs  = q.high  || [];
+    const lows   = q.low   || [];
+    const closes = q.close || [];
+    const vols   = q.volume || [];
+    const bars = [];
+    for (let i = 0; i < ts.length; i++) {
+      if (closes[i] == null) continue;
+      bars.push({
+        date: new Date(ts[i] * 1000),
+        open:  opens[i]  || closes[i],
+        high:  highs[i]  || closes[i],
+        low:   lows[i]   || closes[i],
+        close: closes[i],
+        vol:   vols[i]   || 0
+      });
+    }
+    if (bars.length > 0) { ohlcCache[ticker] = bars; return bars; }
+  }
+  return null;
+}
+
+function drawCandleChart(canvasId, volCanvasId, ohlcDateId, bars, hoverIdx) {
+  const canvas = document.getElementById(canvasId);
+  const volCanvas = document.getElementById(volCanvasId);
+  if (!canvas || !volCanvas || !bars || bars.length === 0) return;
+
+  const W = canvas.parentElement.offsetWidth - 24;
+  if (W <= 0) return;
+  canvas.width = W; canvas.height = 240;
+  volCanvas.width = W; volCanvas.height = 55;
+
+  const ctx = canvas.getContext('2d');
+  const vctx = volCanvas.getContext('2d');
+  const PAD = { l: 4, r: 54, t: 12, b: 18 };
+  const n = bars.length;
+  const cw = (W - PAD.l - PAD.r) / n;
+  const candleW = Math.max(3, Math.min(14, cw * 0.6));
+
+  const allH = bars.map(d => d.high), allL = bars.map(d => d.low);
+  const maxP = Math.max(...allH), minP = Math.min(...allL);
+  const range = maxP - minP || 1;
+  const chartH = 240 - PAD.t - PAD.b;
+
+  const px = i => PAD.l + i * cw + cw / 2;
+  const py = v => PAD.t + (1 - (v - minP) / range) * chartH;
+
+  // Grid
+  ctx.clearRect(0, 0, W, 240);
+  for (let i = 0; i <= 4; i++) {
+    const y = PAD.t + (i / 4) * chartH;
+    const v = maxP - (i / 4) * range;
+    ctx.strokeStyle = '#1e1e1e'; ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+    ctx.fillStyle = '#4a4a48'; ctx.font = '10px IBM Plex Mono, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('$' + v.toFixed(v >= 100 ? 0 : 2), W - PAD.r + 4, y + 3);
+  }
+
+  // Date labels
+  const step = Math.max(1, Math.floor(n / 6));
+  ctx.fillStyle = '#3a3a38'; ctx.font = '9px IBM Plex Mono, monospace'; ctx.textAlign = 'center';
+  bars.forEach((d, i) => {
+    if (i % step === 0 || i === n - 1) {
+      ctx.fillText(d.date.toLocaleDateString('en-US', { month:'short', day:'numeric' }), px(i), 240 - 2);
+    }
+  });
+
+  // Candles
+  bars.forEach((d, i) => {
+    const up = d.close >= d.open;
+    const col = up ? '#2dca8c' : '#e05050';
+    ctx.globalAlpha = (hoverIdx !== null && hoverIdx !== i) ? 0.25 : 1;
+    ctx.strokeStyle = col; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(px(i), py(d.high)); ctx.lineTo(px(i), py(d.low)); ctx.stroke();
+    const bTop = py(Math.max(d.open, d.close));
+    const bBot = py(Math.min(d.open, d.close));
+    const bH = Math.max(2, bBot - bTop);
+    ctx.fillStyle = col;
+    ctx.fillRect(px(i) - candleW / 2, bTop, candleW, bH);
+    if (hoverIdx === i) {
+      ctx.strokeStyle = '#c8b87a'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(px(i) - candleW / 2 - 2, bTop - 2, candleW + 4, bH + 4);
+    }
+    ctx.globalAlpha = 1;
+  });
+
+  // Crosshair
+  if (hoverIdx !== null) {
+    ctx.strokeStyle = '#c8b87a33'; ctx.lineWidth = 1;
+    ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(px(hoverIdx), PAD.t); ctx.lineTo(px(hoverIdx), 240 - PAD.b); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Volume
+  const maxVol = Math.max(...bars.map(d => d.vol)) || 1;
+  vctx.clearRect(0, 0, W, 55);
+  bars.forEach((d, i) => {
+    const up = d.close >= d.open;
+    vctx.globalAlpha = (hoverIdx !== null && hoverIdx !== i) ? 0.2 : 0.65;
+    vctx.fillStyle = up ? '#2dca8c' : '#e05050';
+    const bh = (d.vol / maxVol) * 48;
+    vctx.fillRect(px(i) - candleW / 2, 55 - bh, candleW, bh);
+    vctx.globalAlpha = 1;
+  });
+}
+
+function updateOHLCBar(panelId, bar, isHover) {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  const ohlcEl = panel.querySelector('.chart-ohlc-bar');
+  const dateEl = panel.querySelector('.chart-hover-date');
+  if (!bar) {
+    if (ohlcEl) ohlcEl.innerHTML = '';
+    if (dateEl) dateEl.textContent = 'Hover over a candle';
+    return;
+  }
+  const up = bar.close >= bar.open;
+  const chg = (bar.close - bar.open).toFixed(2);
+  const chgPct = ((bar.close - bar.open) / bar.open * 100).toFixed(2);
+  const cls = up ? 'up' : 'dn';
+  const f = v => '$' + v.toFixed(2);
+  if (ohlcEl) ohlcEl.innerHTML = `
+    <div class="chart-ohlc-item"><span class="chart-ohlc-lbl">Open</span><span class="chart-ohlc-val">${f(bar.open)}</span></div>
+    <div class="chart-ohlc-item"><span class="chart-ohlc-lbl">High</span><span class="chart-ohlc-val up">${f(bar.high)}</span></div>
+    <div class="chart-ohlc-item"><span class="chart-ohlc-lbl">Low</span><span class="chart-ohlc-val dn">${f(bar.low)}</span></div>
+    <div class="chart-ohlc-item"><span class="chart-ohlc-lbl">Close</span><span class="chart-ohlc-val ${cls}">${f(bar.close)}</span></div>
+    <div class="chart-ohlc-item"><span class="chart-ohlc-lbl">Chg</span><span class="chart-ohlc-val ${cls}">${up?'+':''}${chg} (${chgPct}%)</span></div>
+    <div class="chart-ohlc-item"><span class="chart-ohlc-lbl">Vol</span><span class="chart-ohlc-val">${(bar.vol/1e6).toFixed(1)}M</span></div>`;
+  if (dateEl) dateEl.textContent = isHover
+    ? bar.date.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric', year:'numeric' })
+    : '';
+}
+
+function attachChartHover(panelId, stockIdx, bars) {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  const canvas = panel.querySelector('.main-canvas');
+  const volCanvas = panel.querySelector('.vol-canvas');
+  if (!canvas) return;
+  const cId = canvas.id, vId = volCanvas?.id;
+
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const PAD = { l: 4, r: 54 };
+    const n = bars.length;
+    const cw = (canvas.width - PAD.l - PAD.r) / n;
+    const idx = Math.min(n - 1, Math.max(0, Math.floor((x - PAD.l) / cw)));
+    drawCandleChart(cId, vId, null, bars, idx);
+    updateOHLCBar(panelId, bars[idx], true);
+  });
+  canvas.addEventListener('mouseleave', () => {
+    drawCandleChart(cId, vId, null, bars, null);
+    updateOHLCBar(panelId, bars[bars.length - 1], false);
+  });
 }
 
 function makeChartPanel(panelId, ticker, isOpen, period) {
-  period = period || 'd';
+  period = period || '15d';
   const panel = document.createElement("div");
   panel.className = `chart-panel${isOpen ? " open" : ""}`;
   panel.id = panelId;
   const yahooURL = makeYahooChartURL(ticker);
-  const imgURL = finvizChartURL(ticker, period);
+  const uid = panelId.replace('chart-panel-', '');
 
-  const tabs = FINVIZ_PERIODS.map(p => `
-    <button class="chart-tab${period===p.key?' active':''}" onclick="switchPeriod(${panelId.split('-').pop()}, '${p.key}')">${p.label}</button>
+  const tabs = CHART_PERIODS.map(p => `
+    <button class="chart-tab${period===p.key?' active':''}" onclick="switchPeriod(${uid}, '${p.key}')">${p.label}</button>
   `).join('');
 
   panel.innerHTML = `
     <div class="chart-panel-bar">
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <span class="chart-panel-label">Finviz · ${ticker.toUpperCase()}</span>
+        <span class="chart-panel-label">${ticker.toUpperCase()}</span>
         <div class="chart-period-tabs">${tabs}</div>
       </div>
       <div class="chart-panel-actions">
-        <a href="${yahooURL}" target="_blank" class="btn-ghost" style="font-size:13px;text-decoration:none;padding:6px 14px;">↗ Yahoo chart</a>
+        <button class="btn-ghost" style="font-size:13px;" onclick="openInNewTab('${yahooURL}')">↗ Yahoo chart</button>
         <button class="btn-ghost" style="font-size:13px;" onclick="closeChart()">✕ Close</button>
       </div>
     </div>
-    <div class="chart-panel-img-wrap">
-      <img
-        src="${isOpen ? imgURL : ''}"
-        data-src="${imgURL}"
-        data-ticker="${ticker.toUpperCase()}"
-        data-period="${period}"
-        alt="${ticker} chart"
-        title="Click to open Yahoo Finance chart"
-        onclick="window.open('${yahooURL}', '_blank')"
-        onerror="this.parentElement.innerHTML='<div class=\\'chart-panel-loading\\'>Chart image unavailable — <a href=\\'${yahooURL}\\' target=\\'_blank\\' style=\\'color:var(--accent)\\'>open in Yahoo Finance ↗</a></div>'"
-      />
+    <div class="chart-ohlc-bar"></div>
+    <div class="chart-hover-date"></div>
+    <div class="chart-canvas-wrap">
+      <canvas id="cc-${uid}" class="main-canvas" height="240" role="img" aria-label="${ticker} candlestick chart"></canvas>
+    </div>
+    <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:#333;padding:2px 12px;">Volume</div>
+    <div class="chart-canvas-wrap" style="padding-top:2px;">
+      <canvas id="cv-${uid}" class="vol-canvas" height="55" role="img" aria-label="${ticker} volume chart"></canvas>
     </div>`;
+
+  if (isOpen) {
+    // Draw after DOM insertion — use requestAnimationFrame
+    requestAnimationFrame(async () => {
+      const bars = await fetchOHLC(ticker);
+      if (!bars) return;
+      const periodDays = CHART_PERIODS.find(p => p.key === period)?.days || 15;
+      const slice = bars.slice(-periodDays);
+      drawCandleChart(`cc-${uid}`, `cv-${uid}`, null, slice, null);
+      updateOHLCBar(panelId, slice[slice.length - 1], false);
+      attachChartHover(panelId, parseInt(uid), slice);
+    });
+  }
   return panel;
 }
 
-function switchPeriod(idx, period) {
+async function switchPeriod(idx, period) {
   openChartPeriod[idx] = period;
-  // Update just the image and tabs without full re-render
-  const panel = document.getElementById(`chart-panel-${idx}`);
+  const panelId = `chart-panel-${idx}`;
+  const panel = document.getElementById(panelId);
   if (!panel) return;
   const ticker = stocks[idx]?.ticker;
   if (!ticker) return;
-  const img = panel.querySelector('img');
-  const newURL = finvizChartURL(ticker, period);
-  if (img) {
-    img.src = newURL;
-    img.dataset.src = newURL;
-    img.dataset.period = period;
-  }
+
+  // Update tab active state immediately
   panel.querySelectorAll('.chart-tab').forEach((tab, i) => {
-    tab.classList.toggle('active', FINVIZ_PERIODS[i]?.key === period);
+    tab.classList.toggle('active', CHART_PERIODS[i]?.key === period);
   });
+
+  const bars = await fetchOHLC(ticker);
+  if (!bars) return;
+  const periodDays = CHART_PERIODS.find(p => p.key === period)?.days || 15;
+  const slice = bars.slice(-periodDays);
+  drawCandleChart(`cc-${idx}`, `cv-${idx}`, null, slice, null);
+  updateOHLCBar(panelId, slice[slice.length - 1], false);
+  attachChartHover(panelId, idx, slice);
 }
 
 function toggleChart(idx) {
-  if (openChartIdx === idx) {
-    openChartIdx = null;
-  } else {
-    openChartIdx = idx;
-  }
+  openChartIdx = (openChartIdx === idx) ? null : idx;
   renderCards();
   if (openChartIdx === idx) {
-    const panel = document.getElementById(`chart-panel-${idx}`);
-    if (panel) {
-      const img = panel.querySelector('img');
-      if (img && !img.src) img.src = img.dataset.src;
-      setTimeout(() => panel.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
-    }
+    setTimeout(() => {
+      const panel = document.getElementById(`chart-panel-${idx}`);
+      if (panel) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 50);
   }
 }
 
