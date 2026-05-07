@@ -78,12 +78,6 @@
   .stock-card.neutral { border-left-color: var(--dim); }
 
   .card-main { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
-  .drag-handle { display: flex; align-items: center; gap: 3px; cursor: grab; padding: 4px 6px 4px 0; opacity: 0.25; transition: opacity 0.15s; flex-shrink: 0; }
-  .drag-handle:hover { opacity: 0.7; }
-  .drag-handle span { display: block; width: 3px; height: 3px; border-radius: 50%; background: var(--muted); box-shadow: 0 6px 0 var(--muted), 0 12px 0 var(--muted); }
-  .drag-handle span + span { margin-left: 2px; }
-  .wrapper-dragging { opacity: 0.4; }
-  .wrapper-drag-over { border-top: 2px solid var(--accent) !important; }
   .card-left { display: flex; align-items: baseline; gap: 10px; }
   .ticker { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--text); }
   .interval-tag { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
@@ -401,72 +395,7 @@ function openInNewTab(url) {
 }
 
 
-// ── Drag and drop reorder ─────────────────────────────────────────────────────
-let dragSrcIdx = null;
-
-function attachDragEvents(wrapper, idx) {
-  wrapper.draggable = true;
-
-  wrapper.addEventListener('dragstart', e => {
-    dragSrcIdx = idx;
-    wrapper.classList.add('wrapper-dragging');
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', idx);
-  });
-
-  wrapper.addEventListener('dragend', () => {
-    wrapper.classList.remove('wrapper-dragging');
-    document.querySelectorAll('.wrapper-drag-over')
-      .forEach(el => el.classList.remove('wrapper-drag-over'));
-  });
-
-  wrapper.addEventListener('dragover', e => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    if (dragSrcIdx !== idx) wrapper.classList.add('wrapper-drag-over');
-  });
-
-  wrapper.addEventListener('dragleave', () => {
-    wrapper.classList.remove('wrapper-drag-over');
-  });
-
-  wrapper.addEventListener('drop', e => {
-    e.preventDefault();
-    wrapper.classList.remove('wrapper-drag-over');
-    if (dragSrcIdx === null || dragSrcIdx === idx) return;
-
-    // Reorder stocks array
-    const moved = stocks.splice(dragSrcIdx, 1)[0];
-    stocks.splice(idx, 0, moved);
-
-    // Fix openChartIdx to follow the moved card
-    if (openChartIdx === dragSrcIdx) {
-      openChartIdx = idx;
-    } else if (dragSrcIdx < idx && openChartIdx > dragSrcIdx && openChartIdx <= idx) {
-      openChartIdx--;
-    } else if (dragSrcIdx > idx && openChartIdx >= idx && openChartIdx < dragSrcIdx) {
-      openChartIdx++;
-    }
-
-    // Fix openChartPeriod keys
-    const newPeriod = {};
-    Object.keys(openChartPeriod).forEach(k => {
-      const ki = parseInt(k);
-      if (ki === dragSrcIdx) newPeriod[idx] = openChartPeriod[k];
-      else if (dragSrcIdx < idx && ki > dragSrcIdx && ki <= idx) newPeriod[ki - 1] = openChartPeriod[k];
-      else if (dragSrcIdx > idx && ki >= idx && ki < dragSrcIdx) newPeriod[ki + 1] = openChartPeriod[k];
-      else newPeriod[ki] = openChartPeriod[k];
-    });
-    Object.keys(openChartPeriod).forEach(k => delete openChartPeriod[k]);
-    Object.assign(openChartPeriod, newPeriod);
-
-    dragSrcIdx = null;
-    renderCards();
-    saveWatchlist();
-  });
-}
-
-
+const fmt = v => v != null ? "$" + v.toFixed(2) : "—";
 let openChartIdx = null; // track which card has chart open
 let openChartPeriod = {}; // track period per card
 
@@ -481,8 +410,6 @@ function renderCards() {
     const wrapper = document.createElement("div");
     wrapper.style.cssText = "border-top: 1px solid var(--border);";
     if (idx === 0) wrapper.style.borderTop = "none";
-    wrapper.dataset.idx = idx;
-    attachDragEvents(wrapper, idx);
 
     const card = document.createElement("div");
     const chartId = `chart-panel-${idx}`;
@@ -494,7 +421,6 @@ function renderCards() {
       card.className = "stock-card neutral";
       card.innerHTML = `
         <div class="card-main">
-          <div class="drag-handle" title="Drag to reorder"><span></span><span></span></div>
           <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
           <span class="badge loading">Fetching…</span>
         </div>
@@ -520,7 +446,6 @@ function renderCards() {
       card.className = "stock-card bearish";
       card.innerHTML = `
         <div class="card-main">
-          <div class="drag-handle" title="Drag to reorder"><span></span><span></span></div>
           <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
           <span class="badge bearish">Error</span>
         </div>
@@ -546,7 +471,6 @@ function renderCards() {
 
     card.innerHTML = `
       <div class="card-main">
-        <div class="drag-handle" title="Drag to reorder"><span></span><span></span></div>
         <div class="card-left"><span class="ticker">${s.ticker}</span><span class="interval-tag">${s.interval}</span></div>
         <div class="card-right">
           <span class="price">${fmt(d.price)}</span>
